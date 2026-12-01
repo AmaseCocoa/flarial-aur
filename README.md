@@ -1,5 +1,5 @@
 # flarial-aur
-[[Official Website]](https://flarial.xyz) [[Official GitHub Repository]](https://github.com/flarialmc/linux)
+[[Official Website]](https://flarial.xyz) [[Official GitHub Repository]](https://github.com/flarialmc/linux) [[AUR]](https://aur.archlinux.org/packages/flarial-launcher-bin)
 
 Unofficial AUR Package for Protect namespace highjack.
 
