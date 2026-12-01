@@ -44,4 +44,4 @@ git -c gpg.ssh.allowedSignersFile="$PWD/allowed_signers" verify-commit COMMIT_ID
 
 ## for Flarial Devs
 
-I noticed that this namespace had not been claimed even several months after the report, so I have claimed it (without permission). However, if you contact me (via an issue or similar), I would be happy to transfer it to you.
+I have already contacted the developers at Flarial via email regarding this package. If requested, I would be happy to transfer the namespace to the developers.
