@@ -1,0 +1,21 @@
+diff --git a/packaging/aur/flarial-launcher-bin/PKGBUILD b/packaging/aur/flarial-launcher-bin/PKGBUILD
+index 21e0981..c9fa49c 100644
+--- a/packaging/aur/flarial-launcher-bin/PKGBUILD
++++ b/packaging/aur/flarial-launcher-bin/PKGBUILD
+@@ -1,10 +1,12 @@
+-# Maintainer: Flarial <https://github.com/flarialmc>
++# Maintainer: Cocoa <cocoa@amase.cc>
++# Contributor: Flarial <https://github.com/flarialmc>
++
+ pkgname=flarial-launcher-bin
+ pkgver=1.0.0
+-pkgrel=2
+-pkgdesc='Flarial Launcher for Linux (bootstrap; installs and self-updates per user)'
++pkgrel=3
++pkgdesc='[UNOFFICIAL] Flarial Launcher for Linux (bootstrap; installs and self-updates per user)'
+ arch=(x86_64)
+-url='https://flarial.xyz'
++url='https://github.com/AmaseCocoa/flarial-aur'
+ license=(GPL-3.0-only)
+ depends=(python zstd openssl vulkan-icd-loader tar gzip curl xorg-xprop util-linux coreutils bash xdg-utils)
+ optdepends=('libsecret: store login tokens in the system keyring'

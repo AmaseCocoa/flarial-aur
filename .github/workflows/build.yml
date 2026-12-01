@@ -1,0 +1,78 @@
+name: AUR package
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push the validated packaging files to AUR
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      artifact-id: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Build and verify the AUR package
+        run: |
+          bash build-aur.sh "$RUNNER_TEMP/aur-dist"
+          cat "$RUNNER_TEMP/aur-dist/provenance.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Archive the AUR files and test build
+        run: tar -C "$RUNNER_TEMP/aur-dist" -czf "$RUNNER_TEMP/aur-package.tar.gz" aur build provenance.txt
+
+      - id: archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: flarial-launcher-bin-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/aur-package.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: >-
+      inputs.publish &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: aur-publish
+      url: https://aur.archlinux.org/packages/flarial-launcher-bin
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact-id }}
+          path: ${{ runner.temp }}/aur-artifact
+
+      - name: Extract the verified AUR files
+        run: tar -xzf "$RUNNER_TEMP/aur-artifact/aur-package.tar.gz" -C "$RUNNER_TEMP" aur
+
+      - name: Publish to AUR
+        env:
+          AUR_USERNAME: ${{ secrets.AUR_USERNAME }}
+          AUR_EMAIL: ${{ secrets.AUR_EMAIL }}
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          export PACKAGING_COMMIT="$GITHUB_SHA"
+          export UPSTREAM_COMMIT="$(git rev-parse HEAD:linux)"
+          bash publish-aur.sh "$RUNNER_TEMP/aur"

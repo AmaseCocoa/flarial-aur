@@ -1,0 +1,3 @@
+[submodule "linux"]
+	path = linux
+	url = https://github.com/flarialmc/linux.git
