@@ -12,7 +12,7 @@ index 21e0981..c9fa49c 100644
 -pkgrel=2
 -pkgdesc='Flarial Launcher for Linux (bootstrap; installs and self-updates per user)'
 +pkgrel=3
-+pkgdesc='[UNOFFICIAL] Flarial Launcher for Linux (bootstrap; installs and self-updates per user)'
++pkgdesc='Unofficial community package for Flarial Launcher for Linux (bootstrap; installs and self-updates per user)'
  arch=(x86_64)
 -url='https://flarial.xyz'
 +url='https://github.com/AmaseCocoa/flarial-aur'
