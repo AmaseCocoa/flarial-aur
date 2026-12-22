@@ -41,7 +41,3 @@ reports a good SSH signature for `flarial-aur`.
 ```sh
 git -c gpg.ssh.allowedSignersFile="$PWD/allowed_signers" verify-commit COMMIT_ID
 ```
-
-## for Flarial Devs
-
-I have already contacted the developers at Flarial via email regarding this package. If requested, I would be happy to transfer the namespace to the developers.
