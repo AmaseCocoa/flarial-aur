@@ -1,0 +1,98 @@
+name: Update linux submodule
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch: 
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-linux-submodule
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+          submodules: true
+
+      - id: update
+        name: Update submodule and check monitored files
+        run: |
+          previous=$(git rev-parse HEAD:linux)
+          git submodule update --init --remote linux
+          current=$(git -C linux rev-parse HEAD)
+
+          if [[ "$previous" == "$current" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "The linux submodule has not moved." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          changed_files=$(git -C linux diff --no-renames --name-only "$previous" "$current" -- packaging/aur/flarial-launcher-bin/)
+          if [[ -z "$changed_files" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No files changed under \`packaging/aur/flarial-launcher-bin\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "Changed files under \`packaging/aur/flarial-launcher-bin\`:"
+            echo '```'
+            echo "$changed_files"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - id: patch
+        if: steps.update.outputs.changed == 'true'
+        name: Test patch application
+        run: |
+          if bash apply-patches.sh; then
+            echo "result=applied" >> "$GITHUB_OUTPUT"
+            echo "Patches apply cleanly; pushing the submodule update to main." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            echo "Patch application failed; opening a pull request for review." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Push update to main
+        if: steps.update.outputs.changed == 'true' && steps.patch.outputs.result == 'applied'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add linux
+          git commit -m "Update linux submodule"
+          git push origin HEAD:main
+
+      - name: Open pull request for patch failure
+        if: steps.update.outputs.changed == 'true' && steps.patch.outputs.result == 'failed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch=automation/update-linux-submodule
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$branch"
+          git add linux
+          git commit -m "Update linux submodule"
+          git push --force-with-lease origin "$branch"
+
+          pull_request=$(gh pr list --base main --head "$branch" --json number --jq '.[0].number // empty')
+          if [[ -n "$pull_request" ]]; then
+            echo "Updated existing pull request #$pull_request." >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh pr create \
+              --base main \
+              --head "$branch" \
+              --title "Update linux submodule" \
+              --body "The daily upstream update changed files under \`packaging/aur/flarial-launcher-bin\`, but the repository patches no longer apply cleanly. Please update the patches and verify the package before merging."
+          fi
