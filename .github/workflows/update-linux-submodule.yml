@@ -68,7 +68,7 @@ jobs:
           git -C linux clean -fd
 
           shopt -s nullglob
-          patch_files=(patches/*.patch)
+          patch_files=(patches/[0-9][0-9]-*.patch)
           if [[ ${#patch_files[@]} -eq 0 ]]; then
             echo "result=failed" >> "$GITHUB_OUTPUT"
             exit 0
@@ -76,52 +76,23 @@ jobs:
 
           tmp_dir=$(mktemp -d)
           trap 'rm -rf "$tmp_dir"' EXIT
-          snapshot_dir="$tmp_dir/before"
-          mkdir -p "$snapshot_dir"
-
           updated_ok=true
           for patch in "${patch_files[@]}"; do
             abs_patch="$PWD/$patch"
             name=$(basename "$patch")
-
-            mapfile -t touched < <(git -C linux apply --numstat "$abs_patch" | awk '{print $3}')
-            if [[ ${#touched[@]} -eq 0 ]]; then
+            options=()
+            context=3
+            if [[ "$name" == 01-unofficial-pkgbuild.patch ]]; then
+              options+=(--unidiff-zero)
+              context=0
+            fi
+            before=$(git -C linux write-tree)
+            if ! git -C linux apply --3way "${options[@]}" "$abs_patch"; then
               updated_ok=false
               break
             fi
 
-            rm -rf "$snapshot_dir"/*
-            for f in "${touched[@]}"; do
-              if [[ -e "linux/$f" ]]; then
-                mkdir -p "$snapshot_dir/$(dirname "$f")"
-                cp -a "linux/$f" "$snapshot_dir/$f"
-              fi
-            done
-
-            if ! git -C linux apply --3way "$abs_patch"; then
-              updated_ok=false
-              break
-            fi
-
-            if [[ -n "$(git -C linux diff --diff-filter=U)" ]]; then
-              updated_ok=false
-              break
-            fi
-
-            for f in "${touched[@]}"; do
-              if [[ -e "linux/$f" ]] && ! git -C linux ls-files --error-unmatch "$f" >/dev/null 2>&1; then
-                git -C linux add -N "$f"
-              fi
-            done
-
-            : > "$tmp_dir/$name"
-            for f in "${touched[@]}"; do
-              old_file="/dev/null"
-              new_file="/dev/null"
-              [[ -e "$snapshot_dir/$f" ]] && old_file="$snapshot_dir/$f"
-              [[ -e "linux/$f" ]] && new_file="linux/$f"
-              diff -u --label "a/$f" --label "b/$f" "$old_file" "$new_file" >> "$tmp_dir/$name" || true
-            done
+            git -C linux diff --cached --binary -U"$context" "$before" > "$tmp_dir/$name"
           done
 
           git -C linux restore --staged --worktree .
@@ -135,7 +106,7 @@ jobs:
             if bash apply-patches.sh; then
               git -C linux restore --staged --worktree .
               git -C linux clean -fd
-              echo "result=updated" >> "$GITHUB_OUTPUT"
+              echo "result=applied" >> "$GITHUB_OUTPUT"
               echo "Patches were automatically updated and verified; pushing to main." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
@@ -153,7 +124,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add linux
+          git add linux patches/
           git commit -m "Update linux submodule"
           git push origin HEAD:main
 
