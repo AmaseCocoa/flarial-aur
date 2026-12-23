@@ -54,15 +54,99 @@ jobs:
 
       - id: patch
         if: steps.update.outputs.changed == 'true'
-        name: Test patch application
+        name: Test or auto-update patches
         run: |
           if bash apply-patches.sh; then
+            git -C linux restore --staged --worktree .
+            git -C linux clean -fd
             echo "result=applied" >> "$GITHUB_OUTPUT"
             echo "Patches apply cleanly; pushing the submodule update to main." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "result=failed" >> "$GITHUB_OUTPUT"
-            echo "Patch application failed; opening a pull request for review." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+
+          git -C linux restore --staged --worktree .
+          git -C linux clean -fd
+
+          shopt -s nullglob
+          patch_files=(patches/*.patch)
+          if [[ ${#patch_files[@]} -eq 0 ]]; then
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          tmp_dir=$(mktemp -d)
+          trap 'rm -rf "$tmp_dir"' EXIT
+          snapshot_dir="$tmp_dir/before"
+          mkdir -p "$snapshot_dir"
+
+          updated_ok=true
+          for patch in "${patch_files[@]}"; do
+            abs_patch="$PWD/$patch"
+            name=$(basename "$patch")
+
+            mapfile -t touched < <(git -C linux apply --numstat "$abs_patch" | awk '{print $3}')
+            if [[ ${#touched[@]} -eq 0 ]]; then
+              updated_ok=false
+              break
+            fi
+
+            rm -rf "$snapshot_dir"/*
+            for f in "${touched[@]}"; do
+              if [[ -e "linux/$f" ]]; then
+                mkdir -p "$snapshot_dir/$(dirname "$f")"
+                cp -a "linux/$f" "$snapshot_dir/$f"
+              fi
+            done
+
+            if ! git -C linux apply --3way "$abs_patch"; then
+              updated_ok=false
+              break
+            fi
+
+            if [[ -n "$(git -C linux diff --diff-filter=U)" ]]; then
+              updated_ok=false
+              break
+            fi
+
+            for f in "${touched[@]}"; do
+              if [[ -e "linux/$f" ]] && ! git -C linux ls-files --error-unmatch "$f" >/dev/null 2>&1; then
+                git -C linux add -N "$f"
+              fi
+            done
+
+            : > "$tmp_dir/$name"
+            for f in "${touched[@]}"; do
+              old_file="/dev/null"
+              new_file="/dev/null"
+              [[ -e "$snapshot_dir/$f" ]] && old_file="$snapshot_dir/$f"
+              [[ -e "linux/$f" ]] && new_file="linux/$f"
+              diff -u --label "a/$f" --label "b/$f" "$old_file" "$new_file" >> "$tmp_dir/$name" || true
+            done
+          done
+
+          git -C linux restore --staged --worktree .
+          git -C linux clean -fd
+
+          if [[ "$updated_ok" == "true" ]]; then
+            for patch in "${patch_files[@]}"; do
+              cp "$tmp_dir/$(basename "$patch")" "$patch"
+            done
+
+            if bash apply-patches.sh; then
+              git -C linux restore --staged --worktree .
+              git -C linux clean -fd
+              echo "result=updated" >> "$GITHUB_OUTPUT"
+              echo "Patches were automatically updated and verified; pushing to main." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+
+          git checkout -- patches/
+          git -C linux restore --staged --worktree .
+          git -C linux clean -fd
+          echo "result=failed" >> "$GITHUB_OUTPUT"
+          echo "Automatic patch update failed; opening a pull request for review." >> "$GITHUB_STEP_SUMMARY"
+
 
       - name: Push update to main
         if: steps.update.outputs.changed == 'true' && steps.patch.outputs.result == 'applied'
