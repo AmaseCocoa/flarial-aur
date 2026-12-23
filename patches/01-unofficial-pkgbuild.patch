@@ -9,9 +9,7 @@ index 21e0981..c9fa49c 100644
 +
  pkgname=flarial-launcher-bin
  pkgver=1.0.0
--pkgrel=2
 -pkgdesc='Flarial Launcher for Linux (bootstrap; installs and self-updates per user)'
-+pkgrel=3
 +pkgdesc='Unofficial community package for Flarial Launcher for Linux (bootstrap; installs and self-updates per user)'
  arch=(x86_64)
 -url='https://flarial.xyz'
