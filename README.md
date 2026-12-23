@@ -8,6 +8,11 @@ GitHub Actions builds and verifies the AUR bootstrap package from the pinned
 [`patches/`](patches/). The package downloads the signed launcher from Flarial's
 CDN on first launch. Flarial's release pipeline builds and signs that launcher.
 
+Once a day, GitHub Actions checks for changes under
+`linux/packaging/aur/flarial-launcher-bin`. If those files changed and the
+patches still apply, it pushes the updated submodule reference to `main`.
+Otherwise, it opens or updates a pull request for review.
+
 ## Build and inspect
 
 Each successful workflow run uploads an archive with the AUR files, the test
